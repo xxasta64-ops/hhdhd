@@ -29,7 +29,7 @@ jobs:
         with:
           packages: 'platform-tools'
 
-      - name: Install Android SDK Packages
+      - name: Install SDK Packages
         run: |
           sdkmanager --install \
             "platforms;android-35" \
@@ -37,14 +37,28 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Locate Project
+        run: |
+          if [ -f "settings.gradle.kts" ]; then
+            echo "PROJECT_DIR=." >> $GITHUB_ENV
+          elif [ -f "3AMOO-SENSI/settings.gradle.kts" ]; then
+            echo "PROJECT_DIR=3AMOO-SENSI" >> $GITHUB_ENV
+          else
+            echo "ERROR: Gradle project not found"
+            exit 1
+          fi
 
       - name: Build APK
         run: |
-          chmod +x ./gradlew
-          ./gradlew --no-daemon --stacktrace assembleDebug
+          cd "$PROJECT_DIR"
+          gradle --no-daemon --stacktrace assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: 3AMOO-SENSI-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: |
+            ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
