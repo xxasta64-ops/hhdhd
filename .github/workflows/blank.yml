@@ -3,9 +3,7 @@ name: Build 3AMOO SENSI APK
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
-      - master
+    branches: [main, master]
 
 permissions:
   contents: read
@@ -15,8 +13,39 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout Project
+      - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Extract project ZIP if needed
+        run: |
+          if ! find . -type f \( -name settings.gradle -o -name settings.gradle.kts \) | grep -q .; then
+            ZIP=$(find . -maxdepth 3 -type f -iname '*.zip' | head -n 1)
+            if [ -z "$ZIP" ]; then
+              echo "ERROR: No Android project or ZIP found."
+              find . -maxdepth 3 -type f | head -100
+              exit 1
+            fi
+            mkdir -p extracted
+            unzip -q "$ZIP" -d extracted
+          fi
+
+      - name: Find Android project
+        run: |
+          PROJECT_DIR=$(find . -type f \( -name settings.gradle.kts -o -name settings.gradle \) -printf '%h\n' | head -n 1)
+
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "ERROR: Gradle settings file not found."
+            find . -maxdepth 5 -type f | head -150
+            exit 1
+          fi
+
+          if [ ! -f "$PROJECT_DIR/app/build.gradle.kts" ] && [ ! -f "$PROJECT_DIR/app/build.gradle" ]; then
+            echo "ERROR: App module not found in $PROJECT_DIR"
+            exit 1
+          fi
+
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Found project: $PROJECT_DIR"
 
       - name: Setup Java
         uses: actions/setup-java@v4
@@ -29,7 +58,7 @@ jobs:
         with:
           packages: 'platform-tools'
 
-      - name: Install SDK Packages
+      - name: Install SDK
         run: |
           sdkmanager --install \
             "platforms;android-35" \
@@ -40,17 +69,6 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Locate Project
-        run: |
-          if [ -f "settings.gradle.kts" ]; then
-            echo "PROJECT_DIR=." >> $GITHUB_ENV
-          elif [ -f "3AMOO-SENSI/settings.gradle.kts" ]; then
-            echo "PROJECT_DIR=3AMOO-SENSI" >> $GITHUB_ENV
-          else
-            echo "ERROR: Gradle project not found"
-            exit 1
-          fi
-
       - name: Build APK
         run: |
           cd "$PROJECT_DIR"
@@ -60,5 +78,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: 3AMOO-SENSI-APK
-          path: |
-            ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
